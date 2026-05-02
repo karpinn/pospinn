@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>POSpinn</title>
+    <!-- 1. 브라우저 탭 아이콘 (준비한 이미지 사용) -->
+    <link rel="icon" type="image/png" href="https://i.ibb.co/v6QSSWVs/06.png">
+    
+    <!-- 2. 아이패드 홈 화면 전용 앱 아이콘 -->
+    <link rel="apple-touch-icon" href="https://i.ibb.co/v6QSSWVs/06.png">
+    <style>
+        :root { --primary: #007aff; --success: #34c759; --danger: #ff3b30; --gray: #8e8e93; --bg: #f2f2f7; }
+        body { font-family: -apple-system, sans-serif; margin: 0; display: flex; height: 100vh; background: var(--bg); overflow: hidden; color: #333; }
+        
+        /* 사이드바 */
+        nav { width: 80px; background: #1c1c1e; display: flex; flex-direction: column; align-items: center; padding-top: 20px; flex-shrink: 0; }
+        nav button { background: none; border: none; color: white; margin-bottom: 25px; cursor: pointer; font-size: 0.8em; opacity: 0.6; transition: 0.3s; }
+        nav button.active { opacity: 1; color: var(--primary); }
+        nav button i { display: block; font-size: 24px; margin-bottom: 5px; }
+
+        /* 메인 영역 */
+        main { flex: 1; display: flex; overflow: hidden; }
+        .content-section { display: none; width: 100%; height: 100%; padding: 20px; box-sizing: border-box; overflow-y: auto; }
+        .content-section.active { display: block; }
+        
+        /* POS UI */
+        .pos-container { display: flex; height: 100%; gap: 20px; }
+        .product-list { flex: 2; display: flex; flex-direction: column; overflow: hidden; }
+        .pos-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .pos-header h2 { margin: 0; }
+        .pos-actions { display: flex; gap: 10px; }
+        
+        .grid-area { flex: 1; overflow-y: auto; padding-bottom: 20px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+        .item-card { background: white; padding: 15px; border-radius: 12px; text-align: center; cursor: pointer; border: 2px solid transparent; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .item-card:active { transform: scale(0.95); border-color: var(--primary); }
+        .item-card.empty { opacity: 0.4; border: 2px dashed #ccc; }
+        .item-card .name { font-weight: bold; margin-bottom: 5px; word-break: keep-all; }
+        .item-card .price { color: var(--primary); font-size: 0.9em; }
+        .item-card .stock { font-size: 0.8em; color: var(--gray); margin-top: 5px; font-weight: bold; }
+
+        /* 장바구니 */
+        .cart-panel { flex: 1; background: white; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        .cart-items { flex: 1; overflow-y: auto; }
+        .cart-item { display: flex; justify-content: space-between; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid #eee; }
+        .total-area { margin-top: 15px; border-top: 2px solid #eee; padding-top: 15px; }
+        .total-row { display: flex; justify-content: space-between; font-size: 1.2em; font-weight: bold; margin-bottom: 10px; }
+        
+        /* 버튼 및 공통 */
+        .btn { padding: 12px 15px; border-radius: 10px; border: none; font-weight: bold; cursor: pointer; color: white; transition: 0.2s; }
+        .btn:active { opacity: 0.8; }
+        .btn-blue { background: var(--primary); }
+        .btn-green { background: var(--success); }
+        .btn-red { background: var(--danger); }
+        .btn-outline { background: white; border: 1px solid var(--gray); color: var(--gray); }
+        .btn-icon { background: none; border: none; font-size: 1.2em; cursor: pointer; opacity: 0.5; transition: 0.2s; }
+        .btn-icon:hover { opacity: 1; }
+        .btn-block { width: 100%; margin-bottom: 8px; padding: 15px; font-size: 1.1em; }
+
+        /* 행사 목록 */
+        .event-card { background: white; padding: 20px; border-radius: 12px; margin-bottom: 15px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); display: flex; flex-direction: column; gap: 15px; }
+        .event-card-header { display: flex; justify-content: space-between; align-items: center; }
+        .event-card-title { display: flex; align-items: center; gap: 10px; }
+        .event-card-title h3 { margin: 0; }
+        .event-controls { display: flex; gap: 15px; align-items: center; }
+        .event-revenue { color: var(--primary); font-weight: bold; font-size: 1.1em; }
+
+        /* 테이블 */
+        table { width: 100%; border-collapse: collapse; background: white; border-radius: 10px; overflow: hidden; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #eee; }
+        th { background: #f9f9f9; }
+
+        /* 모달 */
+        .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); justify-content: center; align-items: center; z-index: 100; }
+        .modal-content { background: white; padding: 25px; border-radius: 16px; width: 450px; max-width: 90%; max-height: 80vh; display: flex; flex-direction: column; }
+        .modal-content h3 { margin-top: 0; }
+        .modal-body { overflow-y: auto; margin-bottom: 20px; flex: 1; }
+        .input-group { margin-bottom: 15px; }
+        .input-group label { display: block; font-size: 0.9em; margin-bottom: 5px; color: #555; }
+        .input-group input[type="text"], .input-group input[type="number"], .input-group select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; font-size: 1em; }
+        .modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+        
+        .stock-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid #eee; }
+        .stock-row input[type="number"] { width: 80px; padding: 8px; text-align: center; border: 1px solid #ccc; border-radius: 6px; }
+        .stock-row input[type="checkbox"] { width: 20px; height: 20px; margin-right: 15px; accent-color: var(--primary); }
+    </style>
+</head>
+<body>
+
+<nav>
+    <button onclick="showSection('pos')" id="btn-pos" class="active"><i>🛒</i>POS</button>
+    <button onclick="showSection('event')" id="btn-event"><i>📅</i>행사관리</button>
+    <button onclick="showSection('stats')" id="btn-stats"><i>📊</i>통계</button>
+</nav>
+
+<main>
+    <!-- 1. POS 섹션 -->
+    <section id="pos" class="content-section active">
+        <div class="pos-container">
+            <div class="product-list">
+                <div class="pos-header">
+                    <h2 id="current-event-title">행사를 선택하세요</h2>
+                    <div class="pos-actions">
+                        <button class="btn btn-outline" onclick="openLoadModal()">📦 이전 굿즈 불러오기</button>
+                        <button class="btn btn-blue" onclick="openModal('add-good-modal')">➕ 새 굿즈 추가</button>
+                    </div>
+                </div>
+                <div class="grid-area">
+                    <div id="pos-grid" class="grid"></div>
+                </div>
+            </div>
+            
+            <div class="cart-panel">
+                <h3 style="margin-top:0;">장바구니</h3>
+                <div id="cart-list" class="cart-items"></div>
+                <div class="total-area">
+                    <div class="total-row" id="discount-row" style="color: var(--danger); display: none;">
+                        <span>할인액</span><span id="display-discount">0원</span>
+                    </div>
+                    <div class="total-row">
+                        <span>최종 합계</span><span id="display-total">0원</span>
+                    </div>
+                    <button class="btn btn-outline btn-block" onclick="applyDiscount()">금액 직접 할인 (-)</button>
+                    <button class="btn btn-blue btn-block" onclick="processCheckout()">결제 완료</button>
+                    <button class="btn btn-red btn-block" onclick="clearCart()">초기화</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 2. 행사 관리 섹션 -->
+    <section id="event" class="content-section">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+            <h2 style="margin:0;">행사 목록</h2>
+            <button class="btn btn-blue" onclick="createNewEvent()">➕ 새 행사 시작</button>
+        </div>
+        <div id="event-list-area"></div>
+    </section>
+
+    <!-- 3. 통계 섹션 -->
+    <section id="stats" class="content-section">
+        <h2 style="margin-top:0;">판매 통계</h2>
+        <h3 id="stats-event-name" style="color: var(--primary);">행사를 선택하세요</h3>
+        <div class="grid" style="margin-bottom: 20px; grid-template-columns: 1fr 1fr;">
+            <div class="item-card"><div class="name">총 매출</div><div class="price" id="stat-total-revenue" style="font-size: 1.5em;">0원</div></div>
+            <div class="item-card"><div class="name">결제 건수</div><div class="price" id="stat-total-count" style="font-size: 1.5em;">0건</div></div>
+        </div>
+        <table>
+            <thead><tr><th>상품명</th><th>판매량</th><th>매출액</th></tr></thead>
+            <tbody id="stat-table-body"></tbody>
+        </table>
+    </section>
+</main>
+
+<!-- 모달: 새 굿즈 추가 -->
+<div id="add-good-modal" class="modal-overlay">
+    <div class="modal-content">
+        <h3>새 굿즈 추가</h3>
+        <div class="modal-body">
+            <div class="input-group">
+                <label>상품명</label>
+                <input type="text" id="new-good-name" placeholder="예: 아크릴 키링">
+            </div>
+            <div class="input-group">
+                <label>가격 (원)</label>
+                <input type="number" id="new-good-price" placeholder="5000">
+            </div>
+            <div class="input-group">
+                <label>현재 행사 초기 재고 (개)</label>
+                <input type="number" id="new-good-stock" placeholder="30">
+            </div>
+        </div>
+        <div class="modal-actions">
+            <button class="btn btn-outline" onclick="closeModal('add-good-modal')">취소</button>
+            <button class="btn btn-blue" onclick="addNewGood()">추가하기</button>
+        </div>
+    </div>
+</div>
+
+<!-- 모달: 이전 굿즈 선택 및 재고 설정 -->
+<div id="load-items-modal" class="modal-overlay">
+    <div class="modal-content">
+        <h3>이번 행사 굿즈 불러오기</h3>
+        <div class="input-group">
+            <label>불러올 기준 (소스) 선택</label>
+            <select id="load-source-select" onchange="renderLoadModalList()"></select>
+        </div>
+        <div class="modal-body" id="load-modal-list" style="border-top: 1px solid #eee; padding-top: 15px;">
+            <!-- 체크박스 리스트 렌더링 -->
+        </div>
+        <div class="modal-actions">
+            <button class="btn btn-outline" onclick="closeModal('load-items-modal')">취소</button>
+            <button class="btn btn-green" onclick="saveLoadedItems()">선택 완료</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- DB 구조 ---
+    let db = JSON.parse(localStorage.getItem('karpinn_pos_final')) || {
+        catalog: [], // {id, name, price}
+        events: [],  // {id, name, isFavorite, inventory: {id: stock}, sales: [], totalRevenue: 0}
+        activeEventId: null
+    };
+
+    function save() { localStorage.setItem('karpinn_pos_final', JSON.stringify(db)); }
+    function getActiveEvent() { return db.events.find(e => e.id === db.activeEventId); }
+
+    // --- 일관된 정렬 함수 (즐겨찾기 우선, 그다음 최신순) ---
+    function getSortedEvents(eventArray) {
+        return [...eventArray].sort((a, b) => {
+            if (a.isFavorite && !b.isFavorite) return -1;
+            if (!a.isFavorite && b.isFavorite) return 1;
+            return b.id - a.id; // id가 Date.now()이므로, 숫자가 클수록(최신일수록) 위로
+        });
+    }
+
+    // --- 네비게이션 ---
+    function showSection(id) {
+        document.querySelectorAll('.content-section').forEach(s => s.classList.remove('active'));
+        document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        document.getElementById('btn-' + id).classList.add('active');
+        renderAll();
+    }
+
+    // --- 모달 제어 ---
+    function openModal(id) {
+        if (!getActiveEvent()) return alert('먼저 행사를 생성하거나 선택해주세요.');
+        document.getElementById(id).style.display = 'flex';
+    }
+    function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+    // --- 굿즈 추가 ---
+    function addNewGood() {
+        const name = document.getElementById('new-good-name').value;
+        const price = parseInt(document.getElementById('new-good-price').value);
+        const stock = parseInt(document.getElementById('new-good-stock').value) || 0;
+
+        if (!name || isNaN(price)) return alert('상품명과 가격을 입력해주세요.');
+
+        const newId = Date.now();
+        db.catalog.push({ id: newId, name, price });
+        getActiveEvent().inventory[newId] = stock;
+        
+        save(); renderAll(); closeModal('add-good-modal');
+        document.getElementById('new-good-name').value = '';
+        document.getElementById('new-good-price').value = '';
+        document.getElementById('new-good-stock').value = '';
+    }
+
+    // --- 스마트 불러오기 (소스 선택 기능) ---
+    function openLoadModal() {
+        if (!getActiveEvent()) return alert('먼저 행사를 생성하거나 선택해주세요.');
+        
+        const select = document.getElementById('load-source-select');
+        let options = `<option value="all">전체 굿즈 목록 (마스터 카탈로그)</option>`;
+        
+        // 현재 행사를 제외하고, 정렬 함수(즐겨찾기 ➔ 최신순) 적용
+        const eventsToSelect = db.events.filter(e => e.id !== db.activeEventId);
+        const sortedSelectableEvents = getSortedEvents(eventsToSelect);
+            
+        sortedSelectableEvents.forEach(e => {
+            options += `<option value="${e.id}">${e.isFavorite ? '⭐ ' : ''}${e.name}</option>`;
+        });
+        
+        select.innerHTML = options;
+        renderLoadModalList();
+        document.getElementById('load-items-modal').style.display = 'flex';
+    }
+
+    function renderLoadModalList() {
+        const list = document.getElementById('load-modal-list');
+        const activeEvent = getActiveEvent();
+        const sourceId = document.getElementById('load-source-select').value;
+        
+        let targetItems = [];
+        if (sourceId === 'all') {
+            targetItems = db.catalog;
+        } else {
+            const sourceEvent = db.events.find(e => e.id == sourceId);
+            if(sourceEvent) {
+                targetItems = db.catalog.filter(c => sourceEvent.inventory.hasOwnProperty(c.id));
+            }
+        }
+        
+        if (targetItems.length === 0) {
+            list.innerHTML = "<p style='color:var(--gray);'>불러올 굿즈가 없습니다.</p>";
+            return;
+        }
+
+        list.innerHTML = targetItems.map(item => {
+            const isAlreadyIn = activeEvent.inventory.hasOwnProperty(item.id);
+            const currentStock = isAlreadyIn ? activeEvent.inventory[item.id] : '';
+            return `
+                <div class="stock-row">
+                    <label style="display:flex; align-items:center; cursor:pointer; flex:1;">
+                        <input type="checkbox" id="chk-${item.id}" ${isAlreadyIn ? 'checked' : ''} onchange="document.getElementById('load-stock-${item.id}').disabled = !this.checked">
+                        <div>
+                            <div style="font-weight:bold;">${item.name}</div>
+                            <div style="font-size:0.8em; color:var(--primary);">${item.price.toLocaleString()}원</div>
+                        </div>
+                    </label>
+                    <div>
+                        <input type="number" id="load-stock-${item.id}" value="${currentStock}" placeholder="수량" min="0" ${isAlreadyIn ? '' : 'disabled'}> 개
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function saveLoadedItems() {
+        const event = getActiveEvent();
+        const sourceId = document.getElementById('load-source-select').value;
+        let targetItems = sourceId === 'all' ? db.catalog : db.catalog.filter(c => db.events.find(e => e.id == sourceId).inventory.hasOwnProperty(c.id));
+        
+        targetItems.forEach(item => {
+            const chk = document.getElementById(`chk-${item.id}`);
+            const input = document.getElementById(`load-stock-${item.id}`);
+            if (chk && chk.checked) {
+                event.inventory[item.id] = parseInt(input.value) || 0;
+            } else if (chk && !chk.checked) {
+                delete event.inventory[item.id];
+            }
+        });
+        save(); renderAll(); closeModal('load-items-modal');
+    }
+
+    // --- 행사 관리 로직 ---
+    function createNewEvent() {
+        const name = prompt("새 행사 명칭을 입력하세요 (예: 5월 서코)");
+        if (!name) return;
+        
+        const newEvent = { id: Date.now(), name, isFavorite: false, inventory: {}, sales: [], totalRevenue: 0 };
+        db.events.push(newEvent);
+        db.activeEventId = newEvent.id;
+        save();
+        showSection('pos'); 
+    }
+
+    function selectEvent(id) {
+        db.activeEventId = id;
+        save(); clearCart(); showSection('pos');
+    }
+
+    function editEvent(id) {
+        const event = db.events.find(e => e.id === id);
+        const newName = prompt("행사 명칭 수정", event.name);
+        if (newName && newName.trim() !== '') {
+            event.name = newName;
+            save(); renderAll();
+        }
+    }
+
+    function toggleFavorite(id) {
+        const event = db.events.find(e => e.id === id);
+        event.isFavorite = !event.isFavorite;
+        save(); renderAll();
+    }
+
+    function deleteEvent(id) {
+        if (confirm("정말로 이 행사를 삭제하시겠습니까? (결제 내역 및 통계도 모두 지워집니다)")) {
+            db.events = db.events.filter(e => e.id !== id);
+            if (db.activeEventId === id) db.activeEventId = null;
+            save(); renderAll();
+        }
+    }
+
+    // --- POS 결제 로직 ---
+    let cart = [];
+    let currentDiscount = 0;
+
+    function addToCart(itemId) {
+        const event = getActiveEvent();
+        if (!event) return;
+        
+        const stock = event.inventory[itemId] || 0;
+        if (stock <= 0) return alert("재고가 부족합니다.");
+        
+        const inCart = cart.filter(c => c.id == itemId).length;
+        if (inCart >= stock) return alert("재고가 부족합니다.");
+
+        const item = db.catalog.find(c => c.id == itemId);
+        cart.push({...item});
+        renderCart();
+    }
+
+    function clearCart() { cart = []; currentDiscount = 0; renderCart(); }
+
+    function applyDiscount() {
+        const val = prompt("할인할 금액을 입력하세요 (원)");
+        if (val === null) return;
+        currentDiscount = parseInt(val) || 0;
+        renderCart();
+    }
+
+    function processCheckout() {
+        if (cart.length === 0) return;
+        const event = getActiveEvent();
+        
+        let subtotal = 0;
+        const itemsSummary = {};
+
+        cart.forEach(item => {
+            subtotal += item.price;
+            event.inventory[item.id]--; 
+            itemsSummary[item.id] = (itemsSummary[item.id] || 0) + 1;
+        });
+
+        const finalTotal = subtotal - currentDiscount;
+        event.sales.push({ items: itemsSummary, discount: currentDiscount, total: finalTotal });
+        event.totalRevenue += finalTotal;
+
+        clearCart(); save(); renderAll();
+    }
+
+    // --- 렌더링 ---
+    function renderAll() {
+        renderEventList();
+        renderPOS();
+        renderStats();
+    }
+
+    function renderEventList() {
+        const area = document.getElementById('event-list-area');
+        if(db.events.length === 0) {
+            area.innerHTML = "<p style='color:var(--gray);'>등록된 행사가 없습니다.</p>";
+            return;
+        }
+        
+        // 정렬 함수(즐겨찾기 ➔ 최신순) 적용
+        const sortedEvents = getSortedEvents(db.events);
+
+        area.innerHTML = sortedEvents.map((ev) => {
+            const isActive = ev.id === db.activeEventId;
+            return `
+                <div class="event-card" style="${isActive ? 'border: 2px solid var(--primary);' : ''}">
+                    <div class="event-card-header">
+                        <div class="event-card-title">
+                            <button class="btn-icon" style="${ev.isFavorite ? 'opacity:1; color:#ffcc00;' : ''}" onclick="toggleFavorite(${ev.id})">⭐</button>
+                            <h3>${ev.name} ${isActive ? '<span style="font-size:0.7em; color:var(--primary); font-weight:normal;">(현재 선택됨)</span>' : ''}</h3>
+                            <button class="btn-icon" title="이름 수정" onclick="editEvent(${ev.id})">✏️</button>
+                        </div>
+                        <div class="event-controls">
+                            <button class="btn-icon" style="color:var(--danger);" title="행사 삭제" onclick="deleteEvent(${ev.id})">🗑️</button>
+                        </div>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <div class="event-revenue">총 매출: ${ev.totalRevenue.toLocaleString()}원</div>
+                        <button class="btn ${isActive ? 'btn-blue' : 'btn-outline'}" onclick="selectEvent(${ev.id})">
+                            ${isActive ? '진행 중' : '이 행사 열기'}
+                        </button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function renderPOS() {
+        const grid = document.getElementById('pos-grid');
+        const title = document.getElementById('current-event-title');
+        const event = getActiveEvent();
+        
+        if (!event) {
+            grid.innerHTML = "";
+            title.innerText = "행사를 먼저 생성/선택해주세요";
+            return;
+        }
+
+        title.innerText = event.name;
+        const activeItems = db.catalog.filter(item => event.inventory.hasOwnProperty(item.id));
+
+        if (activeItems.length === 0) {
+            grid.innerHTML = `
+                <div style="grid-column: 1 / -1; color: var(--gray); text-align: center; padding: 40px; border: 2px dashed #ccc; border-radius: 12px;">
+                    이번 행사에 등록된 굿즈가 없습니다.<br><br>
+                    우측 상단의 <b>[이전 굿즈 불러오기]</b> 또는 <b>[새 굿즈 추가]</b>를 이용해주세요.
+                </div>
+            `;
+            return;
+        }
+
+        grid.innerHTML = activeItems.map(item => {
+            const stock = event.inventory[item.id] || 0;
+            const inCart = cart.filter(c => c.id == item.id).length;
+            const remain = stock - inCart;
+            const isEmpty = remain <= 0;
+            return `
+                <div class="item-card ${isEmpty ? 'empty' : ''}" onclick="addToCart(${item.id})">
+                    <div class="name">${item.name}</div>
+                    <div class="price">${item.price.toLocaleString()}원</div>
+                    <div class="stock">${isEmpty ? '품절/입고필요' : `재고: ${remain}`}</div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function renderCart() {
+        const list = document.getElementById('cart-list');
+        const subtotal = cart.reduce((acc, cur) => acc + cur.price, 0);
+        const summary = {};
+        cart.forEach(item => summary[item.name] = (summary[item.name] || 0) + 1);
+        
+        list.innerHTML = Object.entries(summary).map(([name, qty]) => `
+            <div class="cart-item"><span>${name}</span><span style="font-weight:bold;">x ${qty}</span></div>
+        `).join('');
+
+        document.getElementById('discount-row').style.display = currentDiscount > 0 ? 'flex' : 'none';
+        document.getElementById('display-discount').innerText = `-${currentDiscount.toLocaleString()}원`;
+        document.getElementById('display-total').innerText = `${(subtotal - currentDiscount).toLocaleString()}원`;
+    }
+
+    function renderStats() {
+        const event = getActiveEvent();
+        if (!event) return;
+        
+        document.getElementById('stats-event-name').innerText = `[${event.name}] 결산표`;
+        document.getElementById('stat-total-revenue').innerText = event.totalRevenue.toLocaleString() + "원";
+        document.getElementById('stat-total-count').innerText = event.sales.length + "건";
+
+        const itemStats = {};
+        event.sales.forEach(sale => {
+            Object.entries(sale.items).forEach(([id, qty]) => {
+                const item = db.catalog.find(c => c.id == id);
+                if (!item) return;
+                if (!itemStats[item.name]) itemStats[item.name] = { qty: 0, rev: 0 };
+                itemStats[item.name].qty += qty;
+                itemStats[item.name].rev += (qty * item.price);
+            });
+        });
+
+        document.getElementById('stat-table-body').innerHTML = Object.entries(itemStats).map(([name, data]) => `
+            <tr><td>${name}</td><td>${data.qty}개</td><td>${data.rev.toLocaleString()}원</td></tr>
+        `).join('');
+    }
+
+    renderAll();
+</script>
+
+</body>
+</html>
